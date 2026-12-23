@@ -12,6 +12,7 @@ import { clearActiveRun, getActiveRun, saveActiveRun } from './db';
 import { uid } from './dates';
 import { useStore } from '../store';
 import { clock, pace } from './format';
+import { BackgroundGeolocation, isNative } from './native';
 
 export type RunStatus = 'idle' | 'running' | 'paused';
 export type Signal = 'off' | 'searching' | 'good' | 'weak' | 'lost' | 'denied' | 'unsupported';
@@ -71,7 +72,8 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const runRef = useRef<ActiveRun | null>(null);
   const statusRef = useRef<RunStatus>('idle');
   const filterRef = useRef<FilterState>({ last: null, seg: 0, jumpStreak: 0 });
-  const watchRef = useRef<number | null>(null);
+  /** Observador de GPS: navegador (watchPosition) ou serviço nativo do Android (funciona com a tela desligada). */
+  const watchRef = useRef<{ kind: 'web'; id: number } | { kind: 'native'; id: Promise<string>; background: boolean } | null>(null);
   const lastFixAtRef = useRef<number>(0);
   const lastPersistRef = useRef<number>(0);
   const wakeRef = useRef<WakeLockSentinel | null>(null);
@@ -106,7 +108,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
 
   // ---------- Wake Lock ----------
   const requestWake = useCallback(async () => {
-    if (!settingsRef.current.keepScreenOn) return;
+    if (isNative || !settingsRef.current.keepScreenOn) return;
     if (!('wakeLock' in navigator)) {
       setWakeLock('unsupported');
       return;
@@ -192,26 +194,65 @@ export function RunProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const startWatch = useCallback(() => {
-    if (!('geolocation' in navigator)) {
-      setSignal('unsupported');
-      setError('Este navegador não oferece acesso ao GPS.');
-      return;
-    }
-    if (watchRef.current !== null) return;
-    setSignal((s) => (s === 'good' || s === 'weak' ? s : 'searching'));
-    watchRef.current = navigator.geolocation.watchPosition(onPosition, onError, {
-      enableHighAccuracy: true,
-      maximumAge: 0,
-      timeout: 20000,
-    });
-  }, [onError, onPosition]);
-
   const stopWatch = useCallback(() => {
-    if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
+    const w = watchRef.current;
     watchRef.current = null;
+    if (w?.kind === 'web') navigator.geolocation.clearWatch(w.id);
+    if (w?.kind === 'native') w.id.then((id) => BackgroundGeolocation.removeWatcher({ id })).catch(() => undefined);
     setSignal('off');
   }, []);
+
+  /**
+   * Liga o GPS. background=true (durante a corrida) no app Android inicia o serviço em primeiro
+   * plano com notificação, que mantém a localização ativa com a tela desligada.
+   */
+  const startWatch = useCallback(
+    (background = false) => {
+      const cur = watchRef.current;
+      if (isNative) {
+        if (cur?.kind === 'native' && (cur.background || !background)) return;
+        if (cur) stopWatch();
+        setSignal((s) => (s === 'good' || s === 'weak' ? s : 'searching'));
+        const id = BackgroundGeolocation.addWatcher(
+          {
+            backgroundTitle: 'QUIRINO FIT — corrida em andamento',
+            backgroundMessage: background ? 'GPS ativo. Toque para abrir o app.' : undefined,
+            requestPermissions: true,
+            stale: false,
+            distanceFilter: 0,
+          },
+          (loc, err) => {
+            if (err) {
+              if (err.code === 'NOT_AUTHORIZED') {
+                setSignal('denied');
+                setError('Permissão de localização negada. Abra as configurações do app e permita a localização.');
+              } else setSignal('lost');
+              return;
+            }
+            if (!loc) return;
+            onPosition({
+              timestamp: loc.time ?? Date.now(),
+              coords: { latitude: loc.latitude, longitude: loc.longitude, accuracy: loc.accuracy, speed: loc.speed },
+            } as unknown as GeolocationPosition);
+          }
+        );
+        watchRef.current = { kind: 'native', id, background };
+        return;
+      }
+      if (!('geolocation' in navigator)) {
+        setSignal('unsupported');
+        setError('Este navegador não oferece acesso ao GPS.');
+        return;
+      }
+      if (cur) return;
+      setSignal((s) => (s === 'good' || s === 'weak' ? s : 'searching'));
+      watchRef.current = {
+        kind: 'web',
+        id: navigator.geolocation.watchPosition(onPosition, onError, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }),
+      };
+    },
+    [onError, onPosition, stopWatch]
+  );
 
   // ---------- Recuperação de corrida interrompida ----------
   useEffect(() => {
@@ -292,7 +333,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
     commit(r);
     setStat('running');
     setNow(t);
-    startWatch();
+    startWatch(true);
     requestWake();
     persist(true);
   }, [commit, persist, requestWake, startWatch]);
@@ -317,7 +358,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
     commit(r);
     setStat('running');
     setRecovered(false);
-    startWatch();
+    startWatch(true);
     requestWake();
     persist(true);
   }, [commit, persist, requestWake, startWatch]);
@@ -373,7 +414,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
   );
 
   // ---------- Pré-aquecimento do GPS (tela de corrida aberta, antes de iniciar) ----------
-  const warmUp = useCallback(() => startWatch(), [startWatch]);
+  const warmUp = useCallback(() => startWatch(false), [startWatch]);
   const coolDown = useCallback(() => {
     if (statusRef.current === 'idle') stopWatch();
   }, [stopWatch]);

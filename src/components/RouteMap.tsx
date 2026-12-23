@@ -1,7 +1,29 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { RoutePoint } from '../lib/types';
-import { TILE_ATTRIBUTION, TILE_URL } from '../lib/tiles';
+import { TILE_ATTRIBUTION, TILE_CACHE, TILE_URL } from '../lib/tiles';
+
+/** Tiles: primeiro do cache de mapas offline, depois da rede. */
+const CachedTileLayer = L.TileLayer.extend({
+  createTile(this: L.TileLayer, coords: L.Coords, done: L.DoneCallback) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.setAttribute('role', 'presentation');
+    img.crossOrigin = 'anonymous';
+    img.onload = () => done(undefined, img);
+    img.onerror = () => done(new Error('tile'), img);
+    const url = this.getTileUrl(coords);
+    const fromNet = () => (img.src = url);
+    if (!('caches' in window)) fromNet();
+    else
+      caches
+        .open(TILE_CACHE)
+        .then((c) => c.match(url))
+        .then((res) => (res ? res.blob().then((b) => (img.src = URL.createObjectURL(b))) : fromNet()))
+        .catch(fromNet);
+    return img;
+  },
+});
 
 /**
  * Mapa com o trajeto real. Os tiles vêm do cache offline (service worker) quando disponíveis;
@@ -33,7 +55,12 @@ export function RouteMap({
       boxZoom: false,
       keyboard: false,
     }).setView([-15.78, -47.93], 3);
-    L.tileLayer(TILE_URL, { maxZoom: 19, maxNativeZoom: 19, attribution: TILE_ATTRIBUTION, crossOrigin: true }).addTo(m);
+    const tiles = new (CachedTileLayer as unknown as typeof L.TileLayer)(TILE_URL, { maxZoom: 19, maxNativeZoom: 19, attribution: TILE_ATTRIBUTION });
+    tiles.on('tileunload', (e: L.TileEvent) => {
+      const src = (e.tile as HTMLImageElement).src;
+      if (src.startsWith('blob:')) URL.revokeObjectURL(src);
+    });
+    tiles.addTo(m);
     m.attributionControl.setPrefix(false);
     layers.current = L.layerGroup().addTo(m);
     m.on('dragstart', () => (userMoved.current = true));

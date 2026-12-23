@@ -64,3 +64,15 @@ tests/        testes unitários (vitest) e E2E (Playwright)
 ```
 
 Mapa: © colaboradores do OpenStreetMap (ODbL).
+
+## App Android (GPS com a tela desligada)
+
+No navegador, o Android pode pausar o GPS quando a tela apaga. O app Android (pasta `android/`, feito com Capacitor) usa um serviço em primeiro plano com notificação fixa ("QUIRINO FIT — corrida em andamento") que mantém o GPS ativo com a tela desligada.
+
+- **Baixar:** Configurações › App Android › *Baixar app Android (.apk)*, ou `https://guilhermequirinoq-ui.github.io/quirino-fit/quirino-fit.apk`.
+- **Instalar:** abra o arquivo no celular e permita "instalar apps desconhecidos" para o navegador.
+- **Permissões:** localização ("Durante o uso do app") e notificações.
+- **Bateria:** em Samsung/Xiaomi/Motorola, deixe a bateria do app como *Sem restrições*.
+- **Dados:** o app Android guarda os dados separado do site. Para levar o histórico, exporte um backup no site e importe no app.
+
+Gerar o APK: precisa de Node 24, JDK 21, Android SDK (`ANDROID_HOME`) e `android/keystore.properties` com a chave de assinatura (fora do Git). Depois: `npm run android`.

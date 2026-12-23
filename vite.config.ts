@@ -22,7 +22,7 @@ function serviceWorkerPlugin(): Plugin {
         for (const f of readdirSync(dir)) {
           const full = join(dir, f);
           if (statSync(full).isDirectory()) walk(full);
-          else if (!f.endsWith('sw-template.js')) files.add(relative('public', full).replaceAll('\\', '/'));
+          else if (!f.endsWith('sw-template.js') && !f.endsWith('.apk')) files.add(relative('public', full).replaceAll('\\', '/'));
         }
       };
       walk('public');

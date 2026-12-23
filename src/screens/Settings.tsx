@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Upload, Trash2, Map as MapIcon, Smartphone, HardDrive, CheckCircle2, WifiOff, LocateFixed, X } from 'lucide-react';
+import { Download, Upload, Trash2, Map as MapIcon, Smartphone, HardDrive, CheckCircle2, WifiOff, LocateFixed, X, BatteryCharging } from 'lucide-react';
 import { useStore, back, useRoute } from '../store';
 import { Button, Card, Confirm, Field, Notice, PageHeader, SectionTitle, Segmented, Sheet, Toggle, inputCls } from '../components/ui';
 import { clearAllData, exportBackup, importBackup, requestPersistentStorage, validateBackup } from '../lib/db';
@@ -9,6 +9,7 @@ import { ymd } from '../lib/dates';
 import type { Backup } from '../lib/types';
 import { useRun } from '../lib/runTracker';
 import { useSession } from '../lib/session';
+import { isNative, openAppSettings } from '../lib/native';
 
 export function SettingsScreen() {
   const { settings, saveSettings, reload, activities } = useStore();
@@ -102,9 +103,33 @@ export function SettingsScreen() {
         </div>
       </Card>
 
+      <SectionTitle>App Android</SectionTitle>
+      {isNative ? (
+        <Card className="p-4">
+          <div className="flex items-start gap-3">
+            <BatteryCharging size={18} className="mt-0.5 shrink-0 text-green" />
+            <div className="text-sm leading-relaxed text-muted">
+              <div className="font-medium text-white">GPS com a tela desligada ativo</div>
+              Durante a corrida, uma notificação fixa mantém o GPS funcionando com a tela apagada. Em alguns celulares (Samsung, Xiaomi, Motorola), defina a bateria do app como <b className="text-white">Sem restrições</b> para o sistema não interromper o rastreamento.
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" className="mt-3 w-full" onClick={openAppSettings}>Abrir configurações do app</Button>
+        </Card>
+      ) : (
+        <Card className="p-4">
+          <div className="text-sm leading-relaxed text-muted">
+            <div className="font-medium text-white">Correr com a tela desligada</div>
+            No navegador, o Android pode pausar o GPS com a tela apagada. O app Android do QUIRINO FIT mantém o GPS ativo com a tela desligada. Antes de trocar, exporte um backup aqui e importe no app.
+          </div>
+          <a href="./quirino-fit.apk" download className="mt-3 flex h-11 items-center justify-center gap-2 rounded-xl bg-green text-sm font-semibold text-bg">
+            <Download size={16} /> Baixar app Android (.apk)
+          </a>
+        </Card>
+      )}
+
       <SectionTitle>Corrida e GPS</SectionTitle>
       <Card className="divide-y divide-line px-4">
-        <Toggle checked={settings.keepScreenOn} onChange={(v) => saveSettings({ ...settings, keepScreenOn: v })} label="Manter tela ligada na corrida" hint="Recomendado: o navegador pode suspender o GPS com a tela apagada." />
+        {!isNative && <Toggle checked={settings.keepScreenOn} onChange={(v) => saveSettings({ ...settings, keepScreenOn: v })} label="Manter tela ligada na corrida" hint="Recomendado: o navegador pode suspender o GPS com a tela apagada." />}
         <Toggle checked={settings.voiceFeedback} onChange={(v) => saveSettings({ ...settings, voiceFeedback: v })} label="Aviso por voz a cada km" hint="Usa a voz do sistema, quando disponível." />
         <div className="py-3">
           <div className="text-[15px]">Precisão mínima do GPS</div>

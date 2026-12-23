@@ -6,6 +6,7 @@ import { Button, Card, Confirm, Empty, Notice, PageHeader, SectionTitle, Sheet, 
 import { RouteMap } from '../components/RouteMap';
 import { ActivityRow } from '../components/ActivityRow';
 import { clock, km, num, pace } from '../lib/format';
+import { isNative, openAppSettings } from '../lib/native';
 
 const SIGNAL: Record<Signal, { label: string; tone: string }> = {
   off: { label: 'GPS desligado', tone: 'text-muted' },
@@ -44,7 +45,7 @@ export function RunScreen() {
   // Liga o GPS ao abrir a tela (se já autorizado) para que o sinal esteja pronto ao iniciar.
   const { warmUp, coolDown } = r;
   useEffect(() => {
-    if (perm === 'granted') warmUp();
+    if (perm === 'granted' || isNative) warmUp();
     return () => coolDown();
   }, [perm, warmUp, coolDown]);
 
@@ -131,7 +132,7 @@ export function RunScreen() {
             disabled={r.signal === 'denied' || r.signal === 'unsupported'}
             onClick={r.start}
           >
-            {perm === 'prompt' || perm === 'unknown' ? 'PERMITIR GPS E INICIAR' : 'INICIAR CORRIDA'}
+            {!isNative && (perm === 'prompt' || perm === 'unknown') ? 'PERMITIR GPS E INICIAR' : 'INICIAR CORRIDA'}
           </Button>
         )}
         {r.status === 'running' && (
@@ -178,6 +179,12 @@ export function RunScreen() {
       </Card>
 
       <div className="mt-3">
+        {isNative ? (
+          <Notice icon={<Smartphone size={16} />}>
+            Pode desligar a tela e guardar o celular: o GPS continua ativo enquanto a notificação "QUIRINO FIT — corrida em andamento" estiver visível. Se o rastreamento parar, deixe a bateria do app como <b className="text-white">Sem restrições</b>.{' '}
+            <button className="font-semibold text-green underline" onClick={openAppSettings}>Abrir configurações do app</button>
+          </Notice>
+        ) : (
         <Notice icon={<Smartphone size={16} />}>
           Mantenha o app aberto com a tela ativa durante a corrida. No Android, o navegador pode suspender o GPS quando a tela é desligada ou o app vai para segundo plano; se isso acontecer, você será avisado.{' '}
           {settings.keepScreenOn
@@ -186,8 +193,10 @@ export function RunScreen() {
               : r.wakeLock === 'unsupported'
                 ? 'Este navegador não permite manter a tela ligada automaticamente.'
                 : 'A tela será mantida ligada ao iniciar.'
-            : 'Manter tela ligada está desativado nas configurações.'}
+            : 'Manter tela ligada está desativado nas configurações.'}{' '}
+          Para correr com a tela desligada, use o app Android (Configurações › App Android).
         </Notice>
+        )}
       </div>
 
       {r.status === 'idle' && (
