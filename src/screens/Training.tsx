@@ -287,7 +287,7 @@ function IconBtn({ children, onClick, label }: { children: React.ReactNode; onCl
   );
 }
 
-function ExercisePicker({ categories, exclude, replaceCategory, onPick, onClose }: { categories: string[]; exclude: string[]; replaceCategory?: string; onPick: (id: string) => void; onClose: () => void }) {
+export function ExercisePicker({ categories, exclude, replaceCategory, onPick, onClose }: { categories: string[]; exclude: string[]; replaceCategory?: string; onPick: (id: string) => void; onClose: () => void }) {
   const [cat, setCat] = useState<string>(replaceCategory ?? categories[0] ?? 'pernas');
   const list = EXERCISES.filter((e) => e.category === cat && !exclude.includes(e.id));
   return (

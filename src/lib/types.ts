@@ -12,6 +12,17 @@ export interface RoutePoint {
   seg: number;
 }
 
+/** Exercício de uma atividade. Os campos numéricos vêm de registros manuais. */
+export interface ActivityExercise {
+  id: string;
+  name: string;
+  done: boolean;
+  detail?: string;
+  sets?: number;
+  reps?: number;
+  weightKg?: number;
+}
+
 export interface Activity {
   id: string;
   type: ActivityType;
@@ -26,7 +37,7 @@ export interface Activity {
   maxSpeedKmh?: number;
   caloriesEst?: number;
   route?: RoutePoint[];
-  exercises?: { id: string; name: string; done: boolean; detail?: string }[];
+  exercises?: ActivityExercise[];
   category?: string;
   intensity?: Intensity;
   notes?: string;

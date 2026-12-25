@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Play, Dumbbell, Flame, CalendarDays, ChevronRight, History, Footprints, Trophy, Moon, Leaf, CalendarClock } from 'lucide-react';
+import { Download, Play, Dumbbell, Flame, CalendarDays, ChevronRight, History, Footprints, Trophy, Moon, Leaf, CalendarClock, Plus } from 'lucide-react';
 import { useStore, go } from '../store';
 import { Button, Card, Empty, SectionTitle, Segmented, Stat, cx, inputCls } from '../components/ui';
 import { BarChart } from '../components/Charts';
@@ -100,6 +100,9 @@ export function Dashboard() {
           {session ? 'CONTINUAR' : 'INICIAR TREINO'}
         </Button>
       </div>
+      <Button variant="secondary" onClick={() => go('registrar')} icon={<Plus size={18} />} className="mt-2.5 h-[52px] w-full text-[13px] tracking-[.03em]">
+        REGISTRAR ATIVIDADE
+      </Button>
       {todayTraining && !session && <p className="mt-2 text-xs text-muted">Treino de hoje: {todayTraining.title}</p>}
 
       {activities.length >= 5 && (!settings.lastBackupAt || Date.now() - settings.lastBackupAt > 14 * 86400000) && (

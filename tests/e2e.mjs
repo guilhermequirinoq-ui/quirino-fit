@@ -186,13 +186,47 @@ await goto('#/inicio');
 await page.waitForTimeout(300);
 await shot('11-inicio-com-dados');
 
+// ---------- registro manual: corrida e treino ----------
+await goto('#/inicio');
+await page.click('button:has-text("REGISTRAR ATIVIDADE")');
+await page.waitForSelector('text=Registrar atividade');
+await page.locator('input[aria-label=horas]').fill('0');
+await page.locator('input[aria-label=min]').fill('25');
+await page.locator('input[aria-label=seg]').fill('0');
+await page.fill('input[placeholder="Ex.: 5,2"]', '5');
+ok(await page.locator('text=5:00').first().isVisible(), 'Registro de corrida mostra ritmo calculado (5 km em 25 min = 5:00/km)');
+await page.click('button:has-text("Salvar atividade")');
+await page.waitForTimeout(400);
+ok(page.url().includes('#/historico/') && (await page.locator('text=5,00').first().isVisible()), 'Corrida manual salva com a distância informada');
+
+await goto('#/registrar');
+await page.locator('main button:has-text("Treino")').first().click();
+await page.click('button:has-text("Da biblioteca")');
+await page.locator('[role=dialog] button:has(.line-clamp-2)').first().click();
+await page.fill('input[aria-label="Nome do exercício"]', 'Supino reto');
+await page.click('button[aria-label="Adicionar exercício"]');
+const supino = page.locator('div.rounded-2xl, div[class*=rounded]').filter({ hasText: 'Supino reto' }).last();
+await supino.locator('input').nth(0).fill('4');
+await supino.locator('input').nth(1).fill('8');
+await supino.locator('input').nth(2).fill('40');
+await page.click('button:has-text("Salvar atividade")');
+await page.waitForTimeout(400);
+ok(await page.locator('text=4 × 8 · 40 kg').isVisible(), 'Treino manual salvo com séries, repetições e carga');
+await page.click('button:has-text("Editar atividade")');
+await page.waitForSelector('text=Salvar alterações');
+await page.fill('textarea', 'Treino editado');
+await page.click('button:has-text("Salvar alterações")');
+await page.waitForTimeout(400);
+ok((await page.locator('text=Treino editado').isVisible()) && (await page.locator('text=4 × 8 · 40 kg').isVisible()), 'Edição de atividade mantém os exercícios');
+await shot('12-treino-manual');
+
 // ---------- backup: exportar, apagar, importar ----------
 await goto('#/config');
 const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Exportar JSON")')]);
 const file = `${SHOTS}/backup.json`;
 await dl.saveAs(file);
 const backup = JSON.parse(readFileSync(file, 'utf8'));
-ok(backup.app === 'quirino-fit' && backup.activities.length === 3, `Backup exportado (${backup.activities.length} atividades)`);
+ok(backup.app === 'quirino-fit' && backup.activities.length === 5, `Backup exportado (${backup.activities.length} atividades)`);
 await page.click('button:has-text("Apagar todos os dados")');
 await page.fill('[role=dialog] input', 'APAGAR');
 await page.locator('[role=dialog] button:has-text("Apagar")').last().click();

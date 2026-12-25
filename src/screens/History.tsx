@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react';
 import { History as HistoryIcon, Plus, Trash2, Check, X, Pencil } from 'lucide-react';
 import { useStore, go, back } from '../store';
-import { Button, Card, Chip, Confirm, Empty, Field, Notice, PageHeader, Segmented, Stat, cx, inputCls } from '../components/ui';
+import { Button, Card, Chip, Confirm, Empty, PageHeader, Stat, cx, inputCls } from '../components/ui';
 import { ActivityRow, typeIcon } from '../components/ActivityRow';
 import { RouteMap } from '../components/RouteMap';
 import { ACTIVITY_LABEL, totals } from '../lib/stats';
 import { capitalize, clock, dateLong, duration, km, monthName, num, pace, time } from '../lib/format';
-import { haversine, avgSpeedKmh, paceSecPerKm, estimateRunCalories, estimateMetCalories } from '../lib/geo';
-import type { Activity, ActivityType, Intensity, RoutePoint } from '../lib/types';
-import { uid, ymd } from '../lib/dates';
+import { haversine } from '../lib/geo';
+import type { Activity, ActivityType, RoutePoint } from '../lib/types';
 
 type Filter = 'all' | ActivityType;
 
@@ -28,14 +27,14 @@ export function HistoryScreen() {
 
   return (
     <div>
-      <PageHeader title="Histórico" subtitle={`${activities.length} atividades salvas neste aparelho`} back={() => back()} right={<Button size="sm" variant="secondary" icon={<Plus size={15} />} onClick={() => go('historico/novo')}>Registrar</Button>} />
+      <PageHeader title="Histórico" subtitle={`${activities.length} atividades salvas neste aparelho`} back={() => back()} right={<Button size="sm" variant="secondary" icon={<Plus size={15} />} onClick={() => go('registrar')}>Registrar</Button>} />
       <div className="scroll-hide -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
         {([['all', 'Todas'], ['run', 'Corridas'], ['workout', 'Treinos físicos'], ['football', 'Futebol'], ['other', 'Outras']] as [Filter, string][]).map(([v, l]) => (
           <Chip key={v} active={filter === v} onClick={() => setFilter(v)}>{l}</Chip>
         ))}
       </div>
       {groups.length === 0 ? (
-        <Empty icon={<HistoryIcon size={20} />} title="Nada por aqui" text="Atividades concluídas no app aparecem automaticamente. Você também pode registrar manualmente uma partida ou treino feito sem o celular." action={<Button size="sm" onClick={() => go('historico/novo')}>Registrar atividade</Button>} />
+        <Empty icon={<HistoryIcon size={20} />} title="Nada por aqui" text="Atividades concluídas no app aparecem automaticamente. Você também pode registrar manualmente uma partida ou treino feito sem o celular." action={<Button size="sm" onClick={() => go('registrar')}>Registrar atividade</Button>} />
       ) : (
         groups.map(([month, items]) => {
           const t = totals(items);
@@ -161,82 +160,9 @@ export function ActivityDetail({ id }: { id: string }) {
         )}
       </Card>
 
-      <Button variant="danger" className="mt-5 w-full" icon={<Trash2 size={16} />} onClick={() => setConfirmDel(true)}>Excluir atividade</Button>
+      <Button variant="secondary" className="mt-5 w-full" icon={<Pencil size={16} />} onClick={() => go(`registrar/editar/${a.id}`)}>Editar atividade</Button>
+      <Button variant="danger" className="mt-2.5 w-full" icon={<Trash2 size={16} />} onClick={() => setConfirmDel(true)}>Excluir atividade</Button>
       <Confirm open={confirmDel} onClose={() => setConfirmDel(false)} title="Excluir atividade?" text="Esta atividade será removida do histórico e das estatísticas. Essa ação não pode ser desfeita (exceto por um backup)." confirmLabel="Excluir" danger onConfirm={async () => { await deleteActivity(a.id); go('historico'); }} />
-    </div>
-  );
-}
-
-const MET: Record<ActivityType, number> = { run: 9, workout: 4.5, football: 7, other: 4 };
-
-export function ManualActivity() {
-  const { saveActivity, profile } = useStore();
-  const now = new Date();
-  const [type, setType] = useState<ActivityType>('football');
-  const [title, setTitle] = useState('');
-  const [date, setDate] = useState(ymd(now));
-  const [start, setStart] = useState(`${String(now.getHours()).padStart(2, '0')}:00`);
-  const [minutes, setMinutes] = useState('60');
-  const [distance, setDistance] = useState('');
-  const [intensity, setIntensity] = useState<Intensity>('moderada');
-  const [notes, setNotes] = useState('');
-  const [err, setErr] = useState('');
-
-  const save = async () => {
-    const mins = Number(minutes.replace(',', '.'));
-    const distKm = distance ? Number(distance.replace(',', '.')) : 0;
-    if (!mins || mins <= 0 || mins > 1440) return setErr('Informe uma duração válida em minutos.');
-    if (distance && (!Number.isFinite(distKm) || distKm < 0 || distKm > 500)) return setErr('Distância inválida.');
-    const [h, m] = start.split(':').map(Number);
-    const [y, mo, d] = date.split('-').map(Number);
-    const startedAt = new Date(y, mo - 1, d, h || 0, m || 0).getTime();
-    if (startedAt > Date.now()) return setErr('A data não pode estar no futuro.');
-    const sec = Math.round(mins * 60);
-    const distanceM = distKm ? Math.round(distKm * 1000) : undefined;
-    const act: Activity = {
-      id: uid(),
-      type,
-      title: title.trim() || (type === 'football' ? 'Futebol recreativo' : ACTIVITY_LABEL[type]),
-      startedAt,
-      endedAt: startedAt + sec * 1000,
-      durationSec: sec,
-      distanceM,
-      avgSpeedKmh: distanceM ? avgSpeedKmh(distanceM, sec) : undefined,
-      paceSecPerKm: distanceM && type === 'run' ? paceSecPerKm(distanceM, sec) : undefined,
-      caloriesEst: type === 'run' && distanceM ? estimateRunCalories(distanceM, sec, profile.weightKg) : estimateMetCalories(MET[type] * (intensity === 'intensa' ? 1.2 : intensity === 'leve' ? 0.7 : 1), sec, profile.weightKg),
-      intensity,
-      notes: notes.trim() || undefined,
-    };
-    await saveActivity(act);
-    go(`historico/${act.id}`);
-  };
-
-  return (
-    <div>
-      <PageHeader title="Registrar atividade" subtitle="Para atividades feitas sem o app aberto" back={() => back('historico')} />
-      <Notice>Atividades registradas manualmente não têm rota de GPS; a distância é a informada por você.</Notice>
-      <div className="mt-4">
-        <Field label="Tipo">
-          <Segmented value={type} onChange={setType} options={[{ value: 'football', label: 'Futebol' }, { value: 'run', label: 'Corrida' }, { value: 'workout', label: 'Treino' }, { value: 'other', label: 'Outra' }]} />
-        </Field>
-        <Field label="Título (opcional)">
-          <input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={type === 'football' ? 'Futebol recreativo' : ACTIVITY_LABEL[type]} />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Data"><input type="date" className={inputCls} value={date} max={ymd(now)} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label="Início"><input type="time" className={inputCls} value={start} onChange={(e) => setStart(e.target.value)} /></Field>
-          <Field label="Duração (min)"><input inputMode="decimal" className={inputCls} value={minutes} onChange={(e) => setMinutes(e.target.value)} /></Field>
-          <Field label="Distância (km, opcional)"><input inputMode="decimal" className={inputCls} value={distance} onChange={(e) => setDistance(e.target.value)} placeholder="0,0" /></Field>
-        </div>
-        <Field label="Intensidade">
-          <Segmented value={intensity} onChange={setIntensity} options={[{ value: 'leve', label: 'Leve' }, { value: 'moderada', label: 'Moderada' }, { value: 'intensa', label: 'Intensa' }]} />
-        </Field>
-        <Field label="Observações">
-          <textarea className={cx(inputCls, 'h-24 py-2')} value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </Field>
-        {err && <div className="mb-3"><Notice tone="warn">{err}</Notice></div>}
-        <Button size="lg" className="w-full" onClick={save}>Salvar atividade</Button>
-      </div>
     </div>
   );
 }
